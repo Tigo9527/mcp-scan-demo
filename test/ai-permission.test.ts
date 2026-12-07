@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { Script } from 'node:vm';
 import type { Server } from 'node:http';
 import { createApp } from '../src/web/app.js';
-import { closeDb, initDb } from '../src/db.js';
+import { AgentTaskModel, closeDb, initDb } from '../src/db.js';
 import * as auth from '../src/auth/manager.js';
 import * as store from '../src/auth/store.js';
 import { isAiChatEntryEnabled, reloadAppSettingsFromDb } from '../src/app-settings.js';
@@ -103,5 +103,19 @@ describe('普通用户 AI 对话权限', () => {
     expect(otherTask.status).toBe(404);
     const ownTask = await fetch(`${base}/api/user/agents/${mine.id}/tasks`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: base, 'X-Authorization': user.token }, body: JSON.stringify({ content: '检查我的任务' }) });
     expect(ownTask.status).toBe(201);
+  });
+
+  it('新回报时间只统计当前用户自己的任务', async () => {
+    const task = await fetch(`${base}/api/user/agents/${agent.id}/tasks`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: base, 'X-Authorization': other.token }, body: JSON.stringify({ content: '其他用户的任务' }) });
+    expect(task.status).toBe(201);
+    const { taskId } = await task.json() as { taskId: string };
+    const reportedAt = new Date().toISOString();
+    await AgentTaskModel.update({ status: 'reported', result: '完成', reportedAt }, { where: { id: taskId } });
+    const getReportAt = async (token: string) => {
+      const agents = await (await fetch(`${base}/api/user/agents`, { headers: { 'X-Authorization': token } })).json() as Array<{ id: string; lastReportAt: string | null }>;
+      return agents.find(a => a.id === agent.id)?.lastReportAt;
+    };
+    expect(await getReportAt(user.token)).toBeNull();
+    expect(await getReportAt(other.token)).toBe(reportedAt);
   });
 });

@@ -49,9 +49,11 @@ describe('Admin AI 对话和任务链接', () => {
     const status = { textContent: '' };
     const document = { getElementById: (id: string) => ({ 'create-agent': form, 'agent-list': list, 'create-status': status })[id as 'create-agent' | 'agent-list' | 'create-status'] };
     const agentId = 'new-agent-id';
+    let savedOrder = '';
     new Script(script!).runInNewContext({
       document,
       window: { location: { assign: (url: string) => { destination = url; } } },
+      localStorage: { getItem: () => '["old-agent-id"]', setItem: (_key: string, value: string) => { savedOrder = value; } },
       FormData: class { get(name: string) { return name === 'name' ? '新 Agent' : '描述'; } },
       fetch: async (_url: string, options?: { method?: string }) => options?.method === 'POST'
         ? { ok: true, json: async () => ({ id: agentId }) }
@@ -61,6 +63,7 @@ describe('Admin AI 对话和任务链接', () => {
     expect(submit).toBeDefined();
     await submit!({ preventDefault: () => {}, target: form });
     expect(destination).toBe(`/admin/agents/${agentId}`);
+    expect(JSON.parse(savedOrder)).toEqual([agentId, 'old-agent-id']);
   });
 
   it('Admin 创建 Agent 和任务，CLI 获取并回报，页面安全展示 Markdown', async () => {
@@ -81,12 +84,15 @@ describe('Admin AI 对话和任务链接', () => {
     expect(agentListHtml).toContain("c.className='agent-list-item'");
     expect(agentListHtml).toContain("method:'DELETE'");
 
+    const older: any = await (await post(`${base}/admin/api/agents`, { name: 'Older Bot' }, admin)).json();
+    expect((await post(`${base}/admin/api/agents/${older.id}/tasks`, { content: '已有对话' }, admin)).status).toBe(201);
     const create = await post(`${base}/admin/api/agents`, { name: ' Review Bot ', description: '测试' }, admin);
     expect(create.status).toBe(201);
     const agent: any = await create.json();
     expect(agent.name).toBe('Review Bot');
     const list: any = await (await fetch(`${base}/admin/api/agents`, { headers: admin })).json();
     expect(list.some((a: { id: string }) => a.id === agent.id)).toBe(true);
+    expect(list[0].id).toBe(agent.id);
     const page = await fetch(`${base}/admin/agents/${agent.id}`, { headers: admin });
     expect(page.status).toBe(200);
     // 浏览器登录后保存的 mcp_admin Cookie；直接构造等价 Cookie，避免测试间共享 ADMIN_TOKEN 环境互相干扰。
