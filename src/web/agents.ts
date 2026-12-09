@@ -265,6 +265,7 @@ document.getElementById('create-agent').addEventListener('submit',async e=>{
   window.location.assign('/admin/agents/'+encodeURIComponent(data.id));
 });
 loadAgents().catch(()=>{list.textContent='加载失败';});
+if(typeof setInterval==='function')setInterval(()=>loadAgents().catch(()=>{}),5000);
 })();
 </script>`;
 }
@@ -473,6 +474,7 @@ async function openAgent(url){const workspace=document.querySelector('.agent-wor
 window.addEventListener?.('popstate',()=>{if(location.pathname.startsWith('/agents/'))openAgent(location.pathname);});
 document.getElementById('create-agent').addEventListener('submit',async e=>{e.preventDefault();const status=document.getElementById('create-status');const button=e.target.querySelector('button');button.disabled=true;status.textContent='创建中…';try{const form=new FormData(e.target);const r=await fetch('/api/user/agents',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:form.get('name'),description:form.get('description')})});const data=await r.json();if(!r.ok)throw new Error(data.error||'创建失败');const order=JSON.parse(localStorage.getItem('mcp-agent-order-user')||'[]');localStorage.setItem('mcp-agent-order-user',JSON.stringify([data.id,...order.filter(id=>id!==data.id)]));window.location.assign('/agents/'+encodeURIComponent(data.id));}catch(error){status.textContent=error.message||'创建失败';button.disabled=false;}});
 loadAgents();
+if(typeof setInterval==='function')setInterval(()=>loadAgents().catch(()=>{}),5000);
 })();
 </script>`;
 }
